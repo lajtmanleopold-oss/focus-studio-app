@@ -218,6 +218,7 @@ h3{font-size:19px}
 .wkv .col.on{outline:3px solid var(--blue)}
 .wkv .col em{position:absolute;left:3px;right:3px;border-radius:6px;background:repeating-linear-gradient(135deg,#20c08a33 0 6px,#20c08a1a 6px 12px);border:1.5px dashed #20c08a;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:900;color:#11875f;overflow:hidden}
 .wkv .dh .fs{display:block;color:#11875f;font-size:10px;margin-top:2px}
+.uci-r{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 9%,transparent);margin:8px 0}.uci-r.hit{box-shadow:0 0 0 2px #ff5d6c inset}.uci-n{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-weight:900;font-size:14px;flex:none}.uci-t{flex:1;min-width:0}.uci-t b{display:block;line-height:1.25}.uci-t small{opacity:.75;display:block;margin-top:2px}
 .freebar{background:color-mix(in srgb,#20c08a 15%,var(--card));color:var(--ink);border-radius:14px;padding:10px 14px;font-weight:800;margin:6px 0 10px}.freebar b{color:#11875f}
 .wkv .col i{position:absolute;left:3px;right:3px;border-radius:5px;background:var(--c)}
 .wkv .dh{text-align:center;font-size:11px;font-weight:900;color:var(--mut)}
@@ -751,6 +752,15 @@ const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+pad(s%60)}
 
 /* ---------- DANAS ---------- */
 const otvoreni=()=>st.ispravci.filter(x=>x.status==='otvoreno'||x.status==='dogovoreno').sort((a,b)=>(a.rok||'9999').localeCompare(b.rok||'9999')||a.datum.localeCompare(b.datum));
+function stoUciti(){
+  const L=[];const imaLek=(pred,lek)=>(lek&&lek.find(x=>findLek(x)[1]))||lekcijeOf(pred)[0]?.id;
+  for(const e of upcoming().filter(e=>daysTo(e.datum)<=7).slice(0,3)){const s=predOf(e.pred);const n=daysTo(e.datum);L.push({c:s?.boja,ik:'📝',t:(s?.ime||'')+': '+e.tema,z:n===0?'ispit je danas':n===1?'ispit je sutra':'ispit za '+n+' dana',hit:n<=2,lek:imaLek(e.pred,e.lek)})}
+  for(const x of otvoreni().slice(0,3)){const s=predOf(x.pred);L.push({c:s?.boja,ik:'🔁',t:(s?.ime||'')+': '+x.tema,z:'za ispraviti'+(x.napomena?' · '+x.napomena:''),lek:imaLek(x.pred,x.lek)})}
+  const rizik=predmetiP().map(predStat).filter(x=>x.n&&(x.r<=2||(x.dDolje!=null&&x.dDolje<=0.2))).sort((a,b)=>a.a-b.a).slice(0,3);
+  for(const x of rizik){if(L.some(l=>l.t.startsWith(x.s.ime)))continue;L.push({c:x.s.boja,ik:'📉',t:x.s.ime,z:'prosjek '+zarez(x.a)+(x.k5===1?' · jedna petica diže na '+(x.r+1):''),lek:lekcijeOf(x.s.id)[0]?.id})}
+  if(!L.length)return `<section class="card"><h3>📚 Što danas učiti</h3><p class="mut">Nema hitnih ispita ni ispravaka. Ponovi zadnju lekciju iz predmeta po izboru.</p></section>`;
+  return `<section class="card uci"><h3>📚 Što danas učiti</h3>${L.slice(0,6).map((l,i)=>`<div class="uci-r ${l.hit?'hit':''}" style="--c:${l.c||'var(--pri)'}"><span class="uci-n">${i+1}</span><div class="uci-t"><b>${l.ik} ${esc(l.t)}</b><small>${esc(l.z)}</small></div>${l.lek?`<button class="btn sm" data-a="kreni" data-l="${esc(l.lek)}">Uči</button>`:''}</div>`).join('')}</section>`;
+}
 function prijedlog(){
   const hitno=upcoming().find(e=>daysTo(e.datum)<=3);
   if(hitno){const lek=(hitno.lek&&hitno.lek[0])||lekcijeOf(hitno.pred)[0]?.id;return {pred:hitno.pred,lek,zasto:'Ispit za '+daysTo(hitno.datum)+' d: '+hitno.tema}}
@@ -999,7 +1009,6 @@ function planHTML(d,isToday){
   const B=planDana(d);const got=LS.get('got_'+ymd(d),{});const now=new Date();const nm=now.getHours()*60+now.getMinutes();
   const nowl=`<div class="nowl"><span>${hm(nm)}</span></div>`;let out='',prevDo=null,placed=!isToday;
   for(const b of B){
-    if(prevDo!=null&&b.od-prevDo>=30)out+=`<div class="gap">☀️ ${traj(b.od-prevDo)} slobodno</div>`;
     const tece=isToday&&b.od<=nm&&nm<b.do;
     if(!placed&&(b.od>nm||tece)){if(!tece)out+=nowl;placed=true}
     const [ic,c]=ikonaB(b);const done=!!got[b.naziv]||(isToday&&b.do<=nm&&!CHK.includes(b.tip))||(b.tip==='zad'&&isToday&&zadDanasGotove()&&st.zadace.some(z=>z.gotovo===today()));
@@ -1022,8 +1031,8 @@ const kratko=m=>m>=60?Math.floor(m/60)+'h'+(m%60>=10?pad(m%60):''):m+'m';
 function tjedanPregled(sel){
   const H0=420,H1=1320,PX=300,y=m=>(Math.max(H0,Math.min(H1,m))-H0)/(H1-H0)*PX;
   const sati=[8,10,12,14,16,18,20,22].map(hh=>`<span style="top:${y(hh*60)}px">${hh}</span>`).join('');
-  return `<div class="wkv"><div></div>${dani7().map(x=>`<div class="dh">${DANI[x.getDay()].slice(0,2)} ${x.getDate()}.<span class="fs">🌳 ${kratko(sumSlob(x))}</span></div>`).join('')}<div class="hh">${sati}</div>${dani7().map((x,i)=>`<button class="col ${i===sel?'on':''}" data-a="dan" data-i="${i}" aria-label="${DANI[x.getDay()]}">${slobodniDana(x).map(([a,b])=>{const hh=y(b)-y(a);return `<em style="top:${y(a)}px;height:${hh}px">${hh>=16?kratko(b-a):''}</em>`}).join('')}${planDana(x).filter(b=>b.tip!=='slob').map(b=>{const [,c]=ikonaB(b);return `<i style="--c:${c};top:${y(b.od)}px;height:${Math.max(3,y(b.do)-y(b.od))}px"></i>`}).join('')}</button>`).join('')}</div>
-  <div class="leg">${['skola','uc','zad','akt','obrok','torba','slob'].map(k=>`<span style="--c:${TIPB[k][1]}"><b></b>${TIPB[k][2]}</span>`).join('')}</div>`;
+  return `<div class="wkv"><div></div>${dani7().map(x=>`<div class="dh">${DANI[x.getDay()].slice(0,2)} ${x.getDate()}.</div>`).join('')}<div class="hh">${sati}</div>${dani7().map((x,i)=>`<button class="col ${i===sel?'on':''}" data-a="dan" data-i="${i}" aria-label="${DANI[x.getDay()]}">${planDana(x).filter(b=>b.tip!=='slob').map(b=>{const [,c]=ikonaB(b);return `<i style="--c:${c};top:${y(b.od)}px;height:${Math.max(3,y(b.do)-y(b.od))}px"></i>`}).join('')}</button>`).join('')}</div>
+  <div class="leg">${['skola','uc','zad','akt','obrok','torba'].map(k=>`<span style="--c:${TIPB[k][1]}"><b></b>${TIPB[k][2]}</span>`).join('')}</div>`;
 }
 function sljedece(){
   const now=new Date();const nm=now.getHours()*60+now.getMinutes();const got=LS.get('got_'+today(),{});
@@ -1035,8 +1044,8 @@ function vTjedan(){
   const sel=st.dan||0;const d=dani7()[sel];const sm=smjenaZa(new Date());const dn=new Date().getDay();
   const tbl=k=>`<div class="scroll"><table class="rs"><thead><tr><th>Sat</th>${DANI.slice(1,6).map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${[0,1,2,3,4,5,6,7].map(i=>`<tr><td>${i+1}.</td>${rasporedP()[k].map((dan,j)=>`<td class="${k===sm&&j===dn-1?'today':''}">${esc(dan[i]||'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   return `${wkStrip(sel,'dan')}
-  <section class="card"><h3 style="margin-bottom:6px">${DANI[d.getDay()]}, ${d.getDate()}. ${MJ[d.getMonth()]} <span class="chip">${smjenaZa(d)}</span></h3><div class="freebar">🌳 Slobodno vrijeme: <b>${traj(sumSlob(d))}</b></div>${planHTML(d,sel===0)}</section>
-  <div class="sec-h"><h3>Pregled tjedna</h3></div><section class="card">${tjedanPregled(sel)}<p class="mut" style="font-size:13px;margin:10px 0 0">Dodirni stupac za detalje dana. Nedjelja je slobodna osim kad je ispit za 1–2 dana.</p></section>
+  <section class="card"><h3 style="margin-bottom:6px">${DANI[d.getDay()]}, ${d.getDate()}. ${MJ[d.getMonth()]} <span class="chip">${smjenaZa(d)}</span></h3>${planHTML(d,sel===0)}</section>
+  <div class="sec-h"><h3>Pregled tjedna</h3></div><section class="card">${tjedanPregled(sel)}<p class="mut" style="font-size:13px;margin:10px 0 0">Dodirni stupac za detalje dana.</p></section>
   <div class="sec-h"><h3>Moje stalne obveze</h3></div>
   <details class="set"><summary>🚌 Autobus do škole</summary><div>${busForma()}</div></details>
   <details class="set"><summary>⭐ Treninzi i aktivnosti</summary><div>${aktUredi()}</div></details>
@@ -1316,7 +1325,7 @@ function planDana(d){
   for(const a of aktivnosti().filter(a=>a.dan===dn)){B.push({od:mn(a.od)-a.put,do:mn(a.do)+a.put,naziv:a.naziv+' (s putem)',tip:'akt',sat:a.od+'–'+a.do})}
   const zad=[];const sutraSk=sljedeciSkolski(d);const sutraJe=Math.round((parseD(ymd(sutraSk))-parseD(ds))/864e5)===1;
   const zDan=st.zadace.filter(z=>!z.gotovo&&z.rok<=ds).length+st.zadace.filter(z=>z.gotovo===ds).length;
-  if(dn===0){const z=zahtjevi(d);if(z.length)z.forEach(x=>zad.push({...x,trajanje:15,tip:'uc'}));else B.push({od:mn('10:00'),do:mn('20:00'),naziv:'Slobodan dan 🎉',tip:'slob'})}
+  if(dn===0){const z=zahtjevi(d);if(z.length)z.forEach(x=>zad.push({...x,trajanje:15,tip:'uc'}));else{const pr=prijedlog();if(pr&&pr.lek)zad.push({pr:9,pred:pr.pred,lek:pr.lek,korak:0,naziv:'Ponavljanje tjedna: '+(predOf(pr.pred)?.ime||''),trajanje:20,tip:'uc'})}}
   else{if(ns&&ns.sm==='popodne'){zad.push({naziv:'Riješi zadaće od jučer'+(zDan?' ('+zDan+')':''),trajanje:Math.max(25,15*zDan),tip:'zad',jutro:true});zad.push({naziv:'Spakiraj torbu za danas',trajanje:10,tip:'torba',jutro:true});zad.push({naziv:'Upiši zadaće od danas',trajanje:5,tip:'zad',poslije:true})}else if(ns)zad.push({naziv:'Zadaće od danas'+(zDan?' ('+zDan+')':''),trajanje:Math.max(25,15*zDan),tip:'zad',poslije:true});else if(zDan)zad.push({naziv:'Zadaće ('+zDan+')',trajanje:Math.max(25,15*zDan),tip:'zad'});zahtjevi(d).forEach(x=>zad.push({...x,trajanje:st.min>=10?st.min:15,tip:'uc'}))}
   let prozori;
   if(ns&&ns.sm==='popodne')prozori=[[mn('08:30'),izlaz],[doma,mn('21:00')]];
@@ -1361,6 +1370,7 @@ function vDanas(){
   <div class="pills"><span>🔥 ${streak()}</span><span>⭐ <b id="xpd">${xpDanas()}</b></span><span>⏱ ${md}/${cilj} min</span><span>✏️ ${zadAktivne().length} zadaća</span><span>📚 ${otvoreni().length} ispravaka</span></div>
   ${tjedniNiz()}
   ${porukeKartice()}
+  ${stoUciti()}
   ${triKoraka()}
   ${poNastavi()?upisZadaca():''}
   ${torbaDanas()}
@@ -1372,8 +1382,7 @@ function vDanas(){
   ${zadaceSekcija()}
   <div class="sec-h"><h3>Tvoj dan</h3><button class="lnk" data-a="nav" data-v="raspored">Tjedan →</button></div>
   ${wkStrip(0,'danT')}
-  <section class="card"><div class="freebar">🌳 Danas imaš <b>${traj(sumSlob(d))}</b> slobodnog vremena</div>${planHTML(d,true)}</section>
-  ${karticaDana()}
+  <section class="card">${planHTML(d,true)}</section>
   ${ex.length?`<div class="sec-h"><h3>Ispiti</h3><button class="lnk" data-a="nav" data-v="ispiti">Svi →</button></div><div class="exs">${ex.map(e=>{const s=predOf(e.pred);const n=daysTo(e.datum);return `<button class="exc" style="--c:${n<=3?'#ff5d6c':s?.boja||'#6c4cf5'}" data-a="kreni" data-l="${esc((e.lek&&e.lek[0])||lekcijeOf(e.pred)[0]?.id||'')}"><div class="n">${n}</div><small>${n===1?'dan':'dana'} · ${hrD(e.datum)}</small><p>${esc(s?.ime||'')}<br>${esc(e.tema)}</p></button>`}).join('')}</div>`:''}
   ${zaIspraviti()}
   ${st.misli.length?`<section class="card"><h3>💭 Misli za kasnije</h3>${st.misli.map(m=>`<div class="les"><div class="t">${esc(m.tekst)}<div class="mut">${hrD(m.datum)}</div></div><button class="btn sec sm" data-a="misaoDel" data-id="${esc(m.id)}">✓</button></div>`).join('')}</section>`:''}
@@ -1647,7 +1656,7 @@ setInterval(provjeriPoruke,20000);setTimeout(provjeriPoruke,1500);
   db.collection('aktivnost').onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]=d.data();RAW.akt=o;filt();saveLocal();if(st.v==='danas'&&!ses&&!fz)render()},()=>{});
   db.collection('profil').onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]=d.data();RAW.profil=o;filt();saveLocal();if(!ses&&!fz)render()},()=>{});
   db.collection('postavke').onSnapshot(snap=>{const o={...RAW.post};for(const d of snap.docs)o[d.id]=d.data();RAW.post=o;filt();saveLocal();if(st.v!=='lekcija'&&!fz)render()},()=>{});
-  db.collection('profili').onSnapshot(snap=>{if(snap.docs.length){st.profili=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.red||0)-(b.red||0));filt();saveLocal();if(!ses&&!fz)render()}},()=>{});
+  db.collection('profili').onSnapshot(snap=>{if(snap.docs.length){st.profili=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.red||0)-(b.red||0));if(st.pid&&!st.profili.some(p=>p.id===st.pid)){st.pid=st.profili[0].id;LS.set('pid',st.pid)}filt();saveLocal();if(!ses&&!fz)render()}},()=>{});
   render();
 })();
 }
